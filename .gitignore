@@ -1,0 +1,9 @@
+.env
+minio-data/
+pg-data/
+data/raw/*
+!data/raw/.gitkeep
+spark/jars-cache/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
