@@ -6,33 +6,10 @@ Iceberg table, with concurrent-commit safety and no duplicates.
 
 ## System design
 
-```
- INGEST                          CATALOG + STORAGE                    QUERY + VIEW
- ─────────────────────────       ────────────────────────────        ────────────────────────
+![AIS Lakehouse architecture — Spark ingest, Lakekeeper + Postgres + MinIO catalog/storage, Trino + Superset query/view](docs/architecture.png)
 
- Historical CSV (~20 TB)                                              ┌──────────────────────┐
-   data/raw/**.csv                ┌───────────────────────┐          │  Superset  :8088     │
-        │                         │  Lakekeeper  :8181    │          │  ┌─────────────────┐ │
-        ▼  spark-submit           │  (Iceberg REST catalog)│◀────────┤  │ SQL Lab (Athena)│ │
- ┌──────────────┐  overwrite      │  = atomic commits     │  REST    │  ├─────────────────┤ │
- │ Spark :4040  │─Partitions──▶   └───────────┬───────────┘          │  │ deck.gl map     │ │
- │ backfill.py  │                             │ pointer              │  │ (MapTiler tiles)│ │
- └──────────────┘                             ▼                      │  └─────────────────┘ │
-        ▲                          ┌───────────────────────┐         └──────────┬───────────┘
- Live CSV feed                     │  Postgres (catalog-db)│                    │ SQLAlchemy
-   data/incoming/                  │  ~KB commit pointer   │                    ▼
-        │                          └───────────────────────┘         ┌──────────────────────┐
-        ▼  run_micro_batch.sh                                        │  Trino  :8080        │
- ┌──────────────┐  MERGE          ┌───────────────────────────────┐ │  (SQL engine =       │
- │ Spark        │─(exactly─────▶  │  MinIO (S3)  :9000 / :9003    │ │   what Athena runs)  │
- │ micro_batch  │   once)         │  ───────────────────────────  │◀┤  ST_Point() geometry │
- └──────────────┘                 │  Parquet DATA files (zstd)    │ └──────────────────────┘
-        ▲                         │  Iceberg METADATA (json/avro) │          ▲
- Nightly cron                     │  s3://warehouse/ais/...        │          │ Python / JDBC / HTTP
- ┌──────────────┐  compact +      │    data/base_date_time_day=…/ │          │
- │ maintenance  │─expire──────▶   └───────────────────────────────┘   external apps
- └──────────────┘                                                     (FastAPI, BI, curl)
-```
+Readers never see a partial write — data files land in MinIO first and become
+visible only when Lakekeeper swaps the metadata pointer in Postgres.
 
 ### Components
 
@@ -89,6 +66,8 @@ Your data is 100% Parquet on MinIO. Postgres stores a ~1 KB bookmark per table
 
 ```bash
 cp .env.example .env
+
+
 # generate a real key for Lakekeeper's stored credentials:
 sed -i "s#CHANGEME_run_openssl_rand_base64_32#$(openssl rand -base64 32)#" .env
 
