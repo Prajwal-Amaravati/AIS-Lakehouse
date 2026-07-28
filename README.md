@@ -66,6 +66,8 @@ Your data is 100% Parquet on MinIO. Postgres stores a ~1 KB bookmark per table
 
 ```bash
 cp .env.example .env
+
+
 # generate a real key for Lakekeeper's stored credentials:
 sed -i "s#CHANGEME_run_openssl_rand_base64_32#$(openssl rand -base64 32)#" .env
 
